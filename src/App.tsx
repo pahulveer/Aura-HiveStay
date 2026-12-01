@@ -41,12 +41,13 @@ export function App() {
                 <Route path="/login" element={<LoginPage />} />
                 <Route
                   path="/portal/tenant"
-                  element={<PortalDashboardPage requiredRole="tenant" />}
+                  element={<PortalDashboardPage requiredRole="student" />}
                 />
                 <Route
-                  path="/portal/host"
-                  element={<PortalDashboardPage requiredRole="host" />}
+                  path="/portal/owner"
+                  element={<PortalDashboardPage requiredRole="owner" />}
                 />
+                <Route path="/portal/host" element={<Navigate to="/portal/owner" replace />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </main>

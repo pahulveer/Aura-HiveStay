@@ -17,16 +17,16 @@ export const Navbar: React.FC = () => {
   const navigate = useNavigate();
   const { session, openLoginModal, logout } = useAuraHive();
 
-  const dashboardPath = session?.role === 'host' ? '/portal/host' : '/portal/tenant';
+  const dashboardPath = session?.role === 'owner' ? '/portal/owner' : '/portal/tenant';
 
   const handlePortalLogin = () => {
     setDrawerOpen(false);
-    openLoginModal('tenant');
+    openLoginModal('student');
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setDrawerOpen(false);
-    logout();
+    await logout();
     navigate('/');
   };
 
@@ -65,12 +65,12 @@ export const Navbar: React.FC = () => {
                 <span className="text-xs font-bold text-[#F5F0E6]">{session.name}</span>
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                    session.role === 'host'
+                    session.role === 'owner'
                       ? 'bg-[#34D399]/15 text-[#34D399]'
                       : 'bg-[#E2B45C]/15 text-[#E2B45C]'
                   }`}
                 >
-                  {session.role === 'host' ? 'PG Owner' : 'Tenant'}
+                  {session.role === 'owner' ? 'PG Owner' : 'Student'}
                 </span>
               </div>
 
@@ -139,7 +139,7 @@ export const Navbar: React.FC = () => {
                 <div className="flex items-center justify-between rounded-xl border border-[#E2B45C]/20 bg-[#131C31] px-4 py-2.5">
                   <span className="text-xs font-bold text-[#F5F0E6]">{session.name}</span>
                   <span className="rounded-full bg-[#E2B45C]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#E2B45C] uppercase">
-                    {session.role === 'host' ? 'PG Owner' : 'Tenant'}
+                    {session.role === 'owner' ? 'PG Owner' : 'Student'}
                   </span>
                 </div>
                 <Link

@@ -2,9 +2,9 @@ export type PgLocation = 'Law Gate' | 'Phagwara' | 'Chaheru' | 'Jalandhar Cantt'
 export type PgGender = 'Boys' | 'Girls' | 'Co-ed';
 export type RoomType = 'AC' | 'Non-AC';
 export type NoticeCategory = 'Urgent' | 'Maintenance' | 'Mess' | 'General';
-export type BillStatus = 'Pending' | 'Paid';
+export type BillStatus = 'Pending' | 'Verifying' | 'Paid';
 export type TicketStatus = 'Open' | 'In Progress' | 'Resolved';
-export type UserRole = 'tenant' | 'host';
+export type UserRole = 'student' | 'owner';
 
 export type PgPhotoTag =
   | 'AC Room'
@@ -15,23 +15,28 @@ export type PgPhotoTag =
 
 export interface PgPhoto {
   id: string;
+  propertyId: string;
   url: string;
+  storagePath?: string;
   tag: PgPhotoTag;
   caption?: string;
   isCover?: boolean;
 }
 
 export interface AuthSession {
+  userId: string;
   email: string;
   name: string;
+  phone: string;
   role: UserRole;
   loggedInAt: string;
 }
 
 export interface PgListing {
   id: string;
+  ownerId: string;
   name: string;
-  location: PgLocation;
+  location: string;
   distanceLabel: string;
   commuteMinutes: number;
   gender: PgGender;
@@ -45,35 +50,39 @@ export interface PgListing {
     hygiene: string;
   };
   amenities: string[];
+  description: string;
   greenHiveBadge: boolean;
-  verifiedDate: string;
   roomsAvailable: number;
-  highlights: string;
-  gradientClass: string;
+  totalBeds: number;
   photos: PgPhoto[];
+  createdAt?: string;
 }
 
-export interface TenantProfile {
+export interface Tenancy {
   id: string;
-  name: string;
-  course?: string;
-  email: string;
-  roomNumber: string;
-  roomType: string;
-  pgName: string;
-  location: PgLocation;
-  monthlyRent: number;
-  securityDeposit: number;
-  phone: string;
-  parentPhone: string;
-  moveInDate: string;
+  propertyId: string;
+  propertyName: string;
+  propertyLocation: string;
+  studentId: string;
+  studentName: string;
+  studentEmail: string;
+  studentPhone: string;
+  ownerId: string;
   wardenName: string;
   wardenPhone: string;
+  roomNumber: string;
+  roomType: string;
+  monthlyRent: number;
+  securityDeposit: number;
+  moveInDate: string;
+  status: 'Active' | 'Ended';
 }
 
 export interface RentBill {
   id: string;
-  tenantId: string;
+  tenancyId: string;
+  propertyId: string;
+  studentId: string;
   tenantName: string;
   roomNumber: string;
   monthLabel: string;
@@ -90,6 +99,8 @@ export interface RentBill {
 
 export interface PgNotice {
   id: string;
+  propertyId: string;
+  propertyName?: string;
   title: string;
   category: NoticeCategory;
   message: string;
@@ -99,7 +110,9 @@ export interface PgNotice {
 
 export interface MaintenanceTicket {
   id: string;
-  tenantId: string;
+  tenancyId: string;
+  propertyId: string;
+  studentId: string;
   tenantName: string;
   roomNumber: string;
   category: 'Electrical' | 'Plumbing' | 'Wi-Fi' | 'Cleaning';
@@ -111,12 +124,15 @@ export interface MaintenanceTicket {
 
 export interface VisitBooking {
   id: string;
-  pgId: string;
-  pgName: string;
+  propertyId: string;
+  propertyName: string;
+  studentId: string;
   studentName: string;
   phone: string;
   preferredDate: string;
   moveInMonth: string;
+  bookingType: 'visit' | 'rent_request';
+  status: 'Pending' | 'Confirmed' | 'Onboarded' | 'Cancelled';
   createdAt: string;
 }
 

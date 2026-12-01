@@ -11,6 +11,8 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Building2,
+  Loader2,
 } from 'lucide-react';
 import type { PgGender, PgListing, PgLocation, RoomType } from '../../types';
 import { useAuraHive } from '../../context/AuraHiveContext';
@@ -20,19 +22,23 @@ const GENDERS: ('All' | PgGender)[] = ['All', 'Boys', 'Girls', 'Co-ed'];
 const ROOM_TYPES: ('All' | RoomType)[] = ['All', 'AC', 'Non-AC'];
 
 export const BrowsePgsTab: React.FC = () => {
-  const { pgListings, bookVisit } = useAuraHive();
+  const { pgListings, propertiesLoading, session, openLoginModal, bookVisit, addToast } =
+    useAuraHive();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [locationFilter, setLocationFilter] = useState<'All' | PgLocation>('All');
   const [genderFilter, setGenderFilter] = useState<'All' | PgGender>('All');
   const [roomTypeFilter, setRoomTypeFilter] = useState<'All' | RoomType>('All');
-  const [maxRent, setMaxRent] = useState(10000);
+  const [maxRent, setMaxRent] = useState(15000);
 
   // Property Detail Modal state
   const [detailPgId, setDetailPgId] = useState<string | null>(null);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
 
-  // Book Visit Modal state
+  // Book Visit / Request Room Modal state
   const [bookingPg, setBookingPg] = useState<PgListing | null>(null);
+  const [bookingType, setBookingType] = useState<'visit' | 'rent_request'>('visit');
+  const [submittingBooking, setSubmittingBooking] = useState(false);
   const [visitForm, setVisitForm] = useState({
     studentName: '',
     phone: '',
@@ -64,21 +70,46 @@ export const BrowsePgsTab: React.FC = () => {
     setActivePhotoIdx(0);
   };
 
-  const handleBookVisit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bookingPg) return;
-    bookVisit({
-      pgId: bookingPg.id,
-      pgName: bookingPg.name,
-      ...visitForm,
-    });
-    setBookingPg(null);
+  const handleOpenBooking = (pg: PgListing, type: 'visit' | 'rent_request' = 'visit') => {
+    if (!session) {
+      addToast('Sign In Required', 'Please sign in as a student to book a visit or request a room.', 'info');
+      openLoginModal('student');
+      return;
+    }
+    if (session.role !== 'student') {
+      addToast(
+        'Student Account Required',
+        'You are signed in as a PG Owner. Sign in with a Student account to book visits.',
+        'warning'
+      );
+      return;
+    }
+    setBookingType(type);
     setVisitForm({
-      studentName: '',
-      phone: '',
-      preferredDate: '',
+      studentName: session.name || '',
+      phone: session.phone || '',
+      preferredDate: new Date().toISOString().split('T')[0],
       moveInMonth: 'December 2026',
     });
+    setBookingPg(pg);
+  };
+
+  const handleBookVisit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!bookingPg) return;
+    setSubmittingBooking(true);
+    const ok = await bookVisit({
+      propertyId: bookingPg.id,
+      studentName: visitForm.studentName,
+      phone: visitForm.phone,
+      preferredDate: visitForm.preferredDate,
+      moveInMonth: visitForm.moveInMonth,
+      bookingType,
+    });
+    setSubmittingBooking(false);
+    if (ok) {
+      setBookingPg(null);
+    }
   };
 
   return (
@@ -148,9 +179,9 @@ export const BrowsePgsTab: React.FC = () => {
             </span>
             <input
               type="range"
-              min={6000}
-              max={10500}
-              step={200}
+              min={4000}
+              max={15000}
+              step={250}
               value={maxRent}
               onChange={(e) => setMaxRent(Number(e.target.value))}
               className="gold-slider flex-1"
@@ -161,23 +192,57 @@ export const BrowsePgsTab: React.FC = () => {
           </div>
 
           <p className="text-xs text-[#94A3B8]">
-            Showing <strong className="text-[#F5F0E6]">{filteredPgs.length}</strong> of {pgListings.length} physically verified PGs
+            Showing <strong className="text-[#F5F0E6]">{filteredPgs.length}</strong> of{' '}
+            {pgListings.length} verified PGs
           </p>
         </div>
       </div>
 
-      {/* PG Cards Grid */}
-      {filteredPgs.length === 0 ? (
+      {/* Loading Skeletons */}
+      {propertiesLoading ? (
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+          {[1, 2, 3].map((idx) => (
+            <div
+              key={idx}
+              className="glass-card rounded-2xl overflow-hidden animate-pulse space-y-4 pb-5"
+            >
+              <div className="h-48 w-full bg-[#1E293B]" />
+              <div className="px-5 space-y-3">
+                <div className="h-5 w-2/3 rounded bg-[#1E293B]" />
+                <div className="h-3 w-1/2 rounded bg-[#1E293B]" />
+                <div className="h-10 w-full rounded bg-[#1E293B]" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : pgListings.length === 0 ? (
+        <div className="glass-card-subtle rounded-2xl p-12 text-center space-y-3">
+          <Building2 className="h-10 w-10 text-[#E2B45C]/60 mx-auto" />
+          <p className="text-lg font-bold text-[#F5F0E6]">No PG listings published yet</p>
+          <p className="text-sm text-[#94A3B8] max-w-md mx-auto">
+            PG Owners can sign in to the Owner Console to publish verified listings and upload room photos.
+          </p>
+          <button
+            type="button"
+            onClick={() => openLoginModal('owner')}
+            className="rounded-full bg-[#E2B45C] px-5 py-2.5 text-xs font-bold text-[#0B1120] hover:bg-[#D4A143] transition-colors cursor-pointer"
+          >
+            List Your PG as Owner
+          </button>
+        </div>
+      ) : filteredPgs.length === 0 ? (
         <div className="glass-card-subtle rounded-2xl p-10 text-center space-y-3">
           <p className="text-base font-bold text-[#F5F0E6]">No PGs match your current filters</p>
-          <p className="text-sm text-[#94A3B8]">Try increasing your max rent slider or clearing location filters.</p>
+          <p className="text-sm text-[#94A3B8]">
+            Try increasing your max rent slider or clearing location filters.
+          </p>
           <button
             onClick={() => {
               setSearchQuery('');
               setLocationFilter('All');
               setGenderFilter('All');
               setRoomTypeFilter('All');
-              setMaxRent(10500);
+              setMaxRent(15000);
             }}
             className="rounded-full bg-[#E2B45C] px-5 py-2 text-xs font-bold text-[#0B1120] cursor-pointer"
           >
@@ -193,11 +258,11 @@ export const BrowsePgsTab: React.FC = () => {
                 key={pg.id}
                 className="glass-card glass-card-hover rounded-2xl overflow-hidden flex flex-col group"
               >
-                {/* Cover Photo Header (Clickable to open Property Detail Modal) */}
+                {/* Cover Photo Header */}
                 <button
                   type="button"
                   onClick={() => openDetailModal(pg)}
-                  className="relative h-48 w-full overflow-hidden text-left cursor-pointer focus:outline-none"
+                  className="relative h-48 w-full overflow-hidden text-left cursor-pointer focus:outline-none bg-[#131C31]"
                 >
                   {coverPhoto ? (
                     <img
@@ -207,11 +272,13 @@ export const BrowsePgsTab: React.FC = () => {
                       loading="lazy"
                     />
                   ) : (
-                    <div className={`h-full w-full bg-gradient-to-br ${pg.gradientClass}`} />
+                    <div className="h-full w-full flex flex-col items-center justify-center bg-gradient-to-br from-[#131C31] via-[#1B2744] to-[#0B1120] text-[#94A3B8]">
+                      <Building2 className="h-10 w-10 text-[#E2B45C]/40 mb-1" />
+                      <span className="text-[11px]">No photos uploaded yet</span>
+                    </div>
                   )}
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0B1120] via-[#0B1120]/30 to-transparent" />
 
-                  {/* Top Badges */}
                   <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1120]/85 backdrop-blur-md border border-[#34D399]/40 px-2.5 py-1 text-[11px] font-bold text-[#34D399]">
                       <ShieldCheck className="h-3.5 w-3.5" />
@@ -225,7 +292,6 @@ export const BrowsePgsTab: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Bottom Photo Metadata */}
                   <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
                     <span className="rounded-full bg-[#0B1120]/85 border border-[#E2B45C]/35 px-2.5 py-0.5 text-[11px] font-semibold text-[#E2B45C]">
                       {pg.gender} • {pg.roomTypes.join(' / ')}
@@ -239,23 +305,20 @@ export const BrowsePgsTab: React.FC = () => {
 
                 {/* Card Body */}
                 <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                  <div
-                    onClick={() => openDetailModal(pg)}
-                    className="space-y-2.5 cursor-pointer"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-lg font-bold text-[#F5F0E6] group-hover:text-[#E2B45C] transition-colors">
-                          {pg.name}
-                        </h3>
-                        <p className="text-xs text-[#94A3B8] flex items-center gap-1 mt-0.5">
-                          <MapPin className="h-3 w-3 text-[#E2B45C]" />
-                          {pg.location} • {pg.commuteMinutes} min to LPU
-                        </p>
-                      </div>
+                  <div onClick={() => openDetailModal(pg)} className="space-y-2.5 cursor-pointer">
+                    <div>
+                      <h3 className="text-lg font-bold text-[#F5F0E6] group-hover:text-[#E2B45C] transition-colors">
+                        {pg.name}
+                      </h3>
+                      <p className="text-xs text-[#94A3B8] flex items-center gap-1 mt-0.5">
+                        <MapPin className="h-3 w-3 text-[#E2B45C]" />
+                        {pg.location} • {pg.commuteMinutes} min to LPU
+                      </p>
                     </div>
 
-                    <p className="text-xs text-[#94A3B8] leading-relaxed">{pg.highlights}</p>
+                    <p className="text-xs text-[#94A3B8] leading-relaxed line-clamp-2">
+                      {pg.description || 'Verified student accommodation with transparent billing.'}
+                    </p>
 
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {pg.amenities.slice(0, 4).map((amenity) => (
@@ -281,13 +344,13 @@ export const BrowsePgsTab: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openDetailModal(pg)}
-                        className="rounded-full border border-[#E2B45C]/35 px-3.5 py-2 text-xs font-semibold text-[#F5F0E6] hover:border-[#E2B45C] transition-colors cursor-pointer"
+                        className="rounded-full border border-[#E2B45C]/35 px-3 py-2 text-xs font-semibold text-[#F5F0E6] hover:border-[#E2B45C] transition-colors cursor-pointer"
                       >
-                        Gallery
+                        Details
                       </button>
                       <button
                         type="button"
-                        onClick={() => setBookingPg(pg)}
+                        onClick={() => handleOpenBooking(pg, 'visit')}
                         className="rounded-full bg-[#E2B45C] px-4 py-2 text-xs font-bold text-[#0B1120] hover:bg-[#D4A143] transition-colors cursor-pointer"
                       >
                         Book Free Visit
@@ -301,7 +364,7 @@ export const BrowsePgsTab: React.FC = () => {
         </div>
       )}
 
-      {/* Property Detail Modal (Multi-Photo Gallery + Safety Breakdown + Amenities) */}
+      {/* Property Detail Modal */}
       {detailPg && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto"
@@ -318,18 +381,21 @@ export const BrowsePgsTab: React.FC = () => {
               <X className="h-5 w-5" />
             </button>
 
-            {/* Main Photo Carousel */}
             <div className="relative h-64 sm:h-80 bg-[#0B1120]">
-              {detailPg.photos.length > 0 && (
+              {detailPg.photos.length > 0 ? (
                 <img
                   src={detailPg.photos[activePhotoIdx]?.url || detailPg.photos[0].url}
                   alt={detailPg.photos[activePhotoIdx]?.caption || detailPg.name}
                   className="h-full w-full object-cover"
                 />
+              ) : (
+                <div className="h-full w-full flex flex-col items-center justify-center text-[#94A3B8]">
+                  <Building2 className="h-12 w-12 text-[#E2B45C]/40 mb-2" />
+                  <span className="text-xs">No photos uploaded yet</span>
+                </div>
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-[#0B1120] via-transparent to-black/30" />
 
-              {/* Carousel Arrows */}
               {detailPg.photos.length > 1 && (
                 <>
                   <button
@@ -359,7 +425,6 @@ export const BrowsePgsTab: React.FC = () => {
                 </>
               )}
 
-              {/* Photo Tag & Caption */}
               {detailPg.photos[activePhotoIdx] && (
                 <div className="absolute bottom-3 left-4 right-4 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -377,7 +442,6 @@ export const BrowsePgsTab: React.FC = () => {
               )}
             </div>
 
-            {/* Thumbnail Strip */}
             {detailPg.photos.length > 1 && (
               <div className="flex gap-2 overflow-x-auto px-6 py-3 bg-[#080D1A] border-b border-white/10">
                 {detailPg.photos.map((photo, idx) => (
@@ -397,7 +461,6 @@ export const BrowsePgsTab: React.FC = () => {
               </div>
             )}
 
-            {/* Property Details Body */}
             <div className="p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -421,7 +484,12 @@ export const BrowsePgsTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* Safety Score Breakdown */}
+              {detailPg.description && (
+                <p className="text-xs sm:text-sm text-[#94A3B8] leading-relaxed">
+                  {detailPg.description}
+                </p>
+              )}
+
               <div className="rounded-2xl border border-[#34D399]/25 bg-[#0B1120]/70 p-4 space-y-2">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#34D399]">
                   4-Point Safety Audit Breakdown
@@ -446,7 +514,6 @@ export const BrowsePgsTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* Full Amenities */}
               <div>
                 <p className="text-xs font-bold uppercase tracking-wider text-[#94A3B8] mb-2">
                   Verified Amenities
@@ -467,31 +534,44 @@ export const BrowsePgsTab: React.FC = () => {
                 <span className="text-xs text-[#34D399] font-semibold">
                   {detailPg.roomsAvailable} rooms available • Zero brokerage
                 </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const target = detailPg;
-                    setDetailPgId(null);
-                    setBookingPg(target);
-                  }}
-                  className="inline-flex items-center gap-2 rounded-full bg-[#E2B45C] px-6 py-2.5 text-sm font-bold text-[#0B1120] hover:bg-[#D4A143] transition-colors cursor-pointer"
-                >
-                  <Calendar className="h-4 w-4" />
-                  Book Free Visit
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailPg;
+                      setDetailPgId(null);
+                      handleOpenBooking(target, 'rent_request');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full border border-[#E2B45C]/40 px-5 py-2.5 text-sm font-bold text-[#E2B45C] hover:bg-[#E2B45C]/10 transition-colors cursor-pointer"
+                  >
+                    Request to Rent
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = detailPg;
+                      setDetailPgId(null);
+                      handleOpenBooking(target, 'visit');
+                    }}
+                    className="inline-flex items-center gap-2 rounded-full bg-[#E2B45C] px-6 py-2.5 text-sm font-bold text-[#0B1120] hover:bg-[#D4A143] transition-colors cursor-pointer"
+                  >
+                    <Calendar className="h-4 w-4" />
+                    Book Free Visit
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Book Free Visit Modal */}
+      {/* Book Free Visit / Request Room Modal */}
       {bookingPg && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
           <div className="glass-card w-full max-w-md rounded-2xl p-6 relative">
             <button
               onClick={() => setBookingPg(null)}
-              className="absolute right-4 top-4 text-[#94A3B8] hover:text-[#F5F0E6]"
+              className="absolute right-4 top-4 text-[#94A3B8] hover:text-[#F5F0E6] cursor-pointer"
               aria-label="Close modal"
             >
               <X className="h-5 w-5" />
@@ -500,17 +580,44 @@ export const BrowsePgsTab: React.FC = () => {
             <div className="mb-5">
               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#34D399]">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Zero Brokerage Guided Tour
+                Zero Brokerage • Direct Owner Request
               </span>
               <h3 className="text-xl font-bold text-[#F5F0E6] mt-1">
-                Book Free Visit — {bookingPg.name}
+                {bookingType === 'rent_request' ? 'Request to Rent' : 'Book Free Visit'} —{' '}
+                {bookingPg.name}
               </h3>
               <p className="text-xs text-[#94A3B8] mt-0.5">
-                {bookingPg.location} • ₹{bookingPg.monthlyRent.toLocaleString('en-IN')}/mo • Safety {bookingPg.safetyScore}/10
+                {bookingPg.location} • ₹{bookingPg.monthlyRent.toLocaleString('en-IN')}/mo • Safety{' '}
+                {bookingPg.safetyScore}/10
               </p>
             </div>
 
             <form onSubmit={handleBookVisit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0B1120] p-1 border border-[#E2B45C]/20">
+                <button
+                  type="button"
+                  onClick={() => setBookingType('visit')}
+                  className={`rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
+                    bookingType === 'visit'
+                      ? 'bg-[#E2B45C] text-[#0B1120]'
+                      : 'text-[#94A3B8] hover:text-[#F5F0E6]'
+                  }`}
+                >
+                  Book Free Visit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBookingType('rent_request')}
+                  className={`rounded-lg py-2 text-xs font-bold transition-colors cursor-pointer ${
+                    bookingType === 'rent_request'
+                      ? 'bg-[#E2B45C] text-[#0B1120]'
+                      : 'text-[#94A3B8] hover:text-[#F5F0E6]'
+                  }`}
+                >
+                  Request to Rent
+                </button>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-[#94A3B8] mb-1">
                   Student / Parent Name *
@@ -542,7 +649,7 @@ export const BrowsePgsTab: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#94A3B8] mb-1">
-                    Visit Date *
+                    {bookingType === 'rent_request' ? 'Expected Move-in *' : 'Visit Date *'}
                   </label>
                   <input
                     type="date"
@@ -571,10 +678,20 @@ export const BrowsePgsTab: React.FC = () => {
 
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#E2B45C] px-5 py-3 text-sm font-bold text-[#0B1120] hover:bg-[#D4A143] transition-colors cursor-pointer"
+                disabled={submittingBooking}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#E2B45C] px-5 py-3 text-sm font-bold text-[#0B1120] hover:bg-[#D4A143] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                <Calendar className="h-4 w-4" />
-                Confirm Free Visit
+                {submittingBooking ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Submitting...
+                  </>
+                ) : (
+                  <>
+                    <Calendar className="h-4 w-4" />
+                    {bookingType === 'rent_request' ? 'Send Room Request' : 'Confirm Free Visit'}
+                  </>
+                )}
               </button>
             </form>
           </div>
